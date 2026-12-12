@@ -6,6 +6,14 @@ Hay dos, porque las normas no son iguales:
 
 Sustituye el texto entre corchetes. Va en inglés (es el idioma que más se lee en las dos webs); la línea de idiomas avisa de que el addon está en español y portugués.
 
+## Datos de la ficha (CurseForge y Wago)
+
+- **Título:** GuildHello - Guild Welcome Message
+- **Resumen:** Automatically welcomes new guild members in guild chat with your own message. No welcome spam: it stays quiet if someone already greeted them. Lightweight.
+- **Categoría:** Chat & Communication.
+- **Licencia:** MIT.
+- **Logo:** `docs/logo.png` (400×400).
+
 ## CurseForge
 
 ---
