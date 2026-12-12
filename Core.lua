@@ -35,27 +35,13 @@ local function SavePlace(self)
     db.size = { self:GetWidth(), self:GetHeight() }
 end
 
-local STYLE_TEXT = { mix = "STYLE_MIX", serious = "STYLE_SERIOUS", funny = "STYLE_FUNNY" }
-
 -- Pone los controles como están los ajustes. Solo se llama con la ventana abierta.
 local function Refresh()
     if not frame or not frame:IsShown() then return end
     frame.enabled:SetChecked(db.enabled)
-    frame.style:SetText(string.format(L.STYLE, L[STYLE_TEXT[db.style]]))
-    frame.lang:SetText(string.format(L.LANGUAGE, ns.LANG_NAMES[db.lang]))
-    local hasCustom = #db.custom > 0
-    frame.style:SetEnabled(not hasCustom)
-    frame.lang:SetEnabled(not hasCustom)
-    if not frame.custom:HasFocus() then frame.custom:SetText(table.concat(db.custom, "\n")) end
+    if not frame.custom:HasFocus() then frame.custom:SetText(table.concat(ns.MessageList(), "\n")) end
 end
 ns.Refresh = Refresh
-
-local function Next(list, current)
-    for i, v in ipairs(list) do
-        if v == current then return list[i % #list + 1] end
-    end
-    return list[1]
-end
 
 local function SaveCustom(text)
     wipe(db.custom)
@@ -78,7 +64,7 @@ local function SmallButton(parent, width)
     return b
 end
 
--- Controles: activar, estilo, idioma, mensajes propios y probar.
+-- Controles: activar, el mensaje y probar.
 local function AddControls(f)
     local enabled = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
     enabled:SetSize(22, 22)
@@ -92,32 +78,14 @@ local function AddControls(f)
     end)
     f.enabled = enabled
 
-    local style = SmallButton(f, 150)
-    style:SetPoint("TOPLEFT", 10, -50)
-    style:SetScript("OnClick", function()
-        db.style = Next(ns.STYLES, db.style)
-        db.last = nil
-        Refresh()
-    end)
-    f.style = style
-
-    local lang = SmallButton(f, 120)
-    lang:SetPoint("LEFT", style, "RIGHT", 6, 0)
-    lang:SetScript("OnClick", function()
-        db.lang = db.lang % #ns.LANG_NAMES + 1
-        db.last = nil
-        Refresh()
-    end)
-    f.lang = lang
-
     local hint = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    hint:SetPoint("TOPLEFT", 10, -78)
+    hint:SetPoint("TOPLEFT", 10, -50)
     hint:SetPoint("RIGHT", -10, 0)
     hint:SetJustifyH("LEFT")
     hint:SetText(L.CUSTOM)
 
     local box = CreateFrame("Frame", nil, f, BackdropTemplateMixin and "BackdropTemplate" or nil)
-    box:SetPoint("TOPLEFT", 8, -108)
+    box:SetPoint("TOPLEFT", 8, -80)
     box:SetPoint("BOTTOMRIGHT", -8, 54)
     box:SetBackdrop({
         bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
@@ -145,8 +113,6 @@ local function AddControls(f)
     custom:SetScript("OnTextChanged", function(self, userInput)
         if not userInput then return end
         SaveCustom(self:GetText())
-        f.style:SetEnabled(#db.custom == 0)
-        f.lang:SetEnabled(#db.custom == 0)
     end)
     f.custom = custom
 
@@ -160,15 +126,15 @@ end
 local function CreateMainFrame()
     local name = ADDON .. "Frame"
     local f = CreateFrame("Frame", name, UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
-    f:SetSize(db.size and db.size[1] or 330, db.size and db.size[2] or 260)
+    f:SetSize(db.size and db.size[1] or 330, db.size and db.size[2] or 200)
     f:SetFrameStrata("MEDIUM")
     f:SetClampedToScreen(true)
     f:SetMovable(true)
     f:SetResizable(true)
     if f.SetResizeBounds then
-        f:SetResizeBounds(300, 220, 600, 600)
+        f:SetResizeBounds(300, 170, 600, 600)
     else
-        f:SetMinResize(300, 220)
+        f:SetMinResize(300, 170)
         f:SetMaxResize(600, 600)
     end
     f:EnableMouse(true)
@@ -293,9 +259,10 @@ events:SetScript("OnEvent", function(self, event, ...)
         db = GuildHelloDB
         db.minimap = db.minimap or {}
         if db.enabled == nil then db.enabled = true end
-        if not STYLE_TEXT[db.style or ""] then db.style = "mix" end
-        if not ns.LANG_NAMES[db.lang or 0] then db.lang = ns.LANG end
-        db.custom = db.custom or {}
+        db.style, db.lang = nil, nil -- ajustes de la primera versión de prueba
+        -- De partida, un mensaje sencillo en el idioma del cliente, ya escrito
+        -- en el cuadro para que cada uno lo cambie a su gusto.
+        db.custom = db.custom or { L.DEFAULT_MESSAGE }
         ns.db = db
         CreateMinimapIcon()
         self:UnregisterEvent("ADDON_LOADED")

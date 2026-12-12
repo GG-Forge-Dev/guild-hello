@@ -12,7 +12,7 @@ Sustituye el texto entre corchetes. Va en inglés (es el idioma que más se lee 
 
 A free addon for **World of Warcraft Forever**, made by [GG Forge](https://gg-forge.com/en/?ref=guildhello).
 
-Automatically welcome new guild members in guild chat, with a serious, funny or custom message.
+Automatically welcome new guild members in guild chat with your own message.
 
 *Español: mensaje de bienvenida automático para los nuevos de la hermandad.*
 
@@ -20,13 +20,13 @@ Automatically welcome new guild members in guild chat, with a serious, funny or 
 
 1. Someone joins your guild: GuildHello waits a few seconds and welcomes them by name in guild chat.
 2. If anyone already greeted them by name in the meantime, it stays quiet, so ten members with the addon don't send ten welcomes.
-3. Pick serious, funny or both, in English, Spanish or Portuguese, or write your own messages with `{name}` and `{guild}`.
+3. Write your message with `{name}` and `{guild}`. It starts with a simple one in English, Spanish or Portuguese, following your client.
 
 If the game does not let addons write in guild chat by themselves, it asks you and one click sends the welcome.
 
 ## Commands
 
-- `/guildhello`: settings (on/off, style, language, your own messages, preview).
+- `/guildhello`: your welcome message, on/off and a preview.
 - `/guildhello on` / `off`: turn welcomes on or off.
 - `/guildhello test`: preview a message, only you see it.
 - `/guildhello minimap`: show or hide the minimap icon.

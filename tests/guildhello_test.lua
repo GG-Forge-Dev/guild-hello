@@ -5,7 +5,7 @@ local function Reset(ns, WOW)
     WOW.sent, WOW.popup, WOW.blockChat, WOW.inGuild = {}, nil, false, true
     WOW.advance(60) -- vacía esperas de otros tests
     WOW.sent = {}
-    ns.db.enabled, ns.db.style, ns.db.lang, ns.db.needClick, ns.db.last = true, "mix", 1, nil, nil
+    ns.db.enabled, ns.db.needClick, ns.db.last = true, nil, nil
     wipe(ns.db.custom)
 end
 
@@ -85,23 +85,28 @@ T["si el juego bloquea el chat, pregunta y un clic lo envía"] = function(ns, WO
     assert(#WOW.sent == 1, "cancelar no envía")
 end
 
-T["mensajes en los tres idiomas y estilos, sin repetir el último"] = function(ns, WOW)
+T["de partida trae un mensaje sencillo en el idioma del cliente, ya escrito"] = function(ns, WOW)
     Reset(ns, WOW)
-    for lang = 1, 3 do
-        for _, style in ipairs({ "serious", "funny" }) do
-            local list = ns.MESSAGES[lang][style]
-            assert(#list >= 5, lang .. style)
-            for _, m in ipairs(list) do
-                assert(m:find("{name}", 1, true), "falta {name}: " .. m)
-                assert(#ns.Fill(m, "Personajelargo", "Una Hermandad Larga") <= 255, m)
-            end
-        end
-    end
-    ns.db.style = "serious"
+    WOW.slash("/guildhello")
+    local frame = _G[ADDON_NAME .. "Frame"]
+    if not frame:IsShown() then WOW.slash("/guildhello") end
+    frame:Hide()
+    frame:Show()
+    assert(frame.custom:GetText() == ns.L.DEFAULT_MESSAGE, "el cuadro enseña el mensaje de partida")
+    Join(WOW, "Nuevito")
+    WOW.advance(10)
+    local expected = ns.Fill(ns.L.DEFAULT_MESSAGE, "Nuevito", WOW.guild)
+    assert(WOW.sent[1].text == expected, WOW.sent[1].text)
+    assert(not expected:find("{", 1, true), expected)
+end
+
+T["con varias líneas no repite la última"] = function(ns, WOW)
+    Reset(ns, WOW)
+    ns.db.custom[1], ns.db.custom[2] = "A {name}", "B {name}"
     local last
-    for _ = 1, 20 do
+    for _ = 1, 10 do
         local m = ns.PickMessage("X")
-        assert(m ~= last, "repite el último")
+        assert(m ~= last, "repite")
         last = m
     end
 end
@@ -114,28 +119,21 @@ T["los mensajes propios mandan y rellenan los huecos en cualquier idioma"] = fun
     frame.custom:SetText("Hola {nombre} de {hermandad}\n\n  Olá {nome}  \n")
     frame.custom:Fire("OnTextChanged", true)
     assert(#ns.db.custom == 2, "líneas vacías fuera: " .. #ns.db.custom)
-    assert(not frame.style:IsEnabled(), "con mensajes propios el estilo no aplica")
     Join(WOW, "Nuevito")
     WOW.advance(10)
     local text = WOW.sent[1].text
     assert(text == "Hola Nuevito de Los Test" or text == "Olá Nuevito", text)
     frame.custom:SetText("")
     frame.custom:Fire("OnTextChanged", true)
-    assert(#ns.db.custom == 0 and frame.style:IsEnabled())
+    assert(#ns.db.custom == 0, "vacío")
+    assert(ns.PickMessage("Z") == ns.Fill(ns.L.DEFAULT_MESSAGE, "Z", WOW.guild), "sin mensajes vuelve al de partida")
 end
 
-T["los botones cambian estilo e idioma"] = function(ns, WOW)
+T["la casilla activa y desactiva"] = function(ns, WOW)
     Reset(ns, WOW)
     WOW.slash("/guildhello")
     local frame = _G[ADDON_NAME .. "Frame"]
     if not frame:IsShown() then WOW.slash("/guildhello") end
-    frame.style:Click()
-    assert(ns.db.style == "serious", ns.db.style)
-    frame.style:Click()
-    frame.style:Click()
-    assert(ns.db.style == "mix")
-    frame.lang:Click()
-    assert(ns.db.lang == 2 and frame.lang:GetText():find("Español", 1, true))
     frame.enabled:SetChecked(false)
     frame.enabled:Click()
     assert(ns.db.enabled == false)
