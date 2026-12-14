@@ -3,7 +3,8 @@
 -- espera unos segundos al azar y le da la bienvenida en el chat de hermandad.
 -- Si en esa espera alguien ya lo ha nombrado en el chat (a mano o con este
 -- addon), no saluda: así diez miembros con el addon no mandan diez mensajes.
--- Si el juego no deja escribir solo, pregunta con un botón (un clic envía).
+-- Siempre intenta enviarlo solo. Si el juego lo bloquea esa vez, pregunta con
+-- un botón (un clic envía); en campos de batalla y arenas no pregunta.
 local ADDON, ns = ...
 local L = ns.L
 
@@ -65,11 +66,14 @@ local function Welcome(name)
     local key = strlower(name)
     if not pending[key] then return end -- alguien ya lo saludó
     pending[key] = nil
-    if ns.db.needClick then
-        Ask(name)
-    else
-        Send(name)
-    end
+    Send(name)
+end
+
+-- En campos de batalla y arenas un aviso con botón molesta: ahí no se pregunta.
+local function InPvP()
+    if not IsInInstance then return false end
+    local _, kind = IsInInstance()
+    return kind == "pvp" or kind == "arena"
 end
 
 ------------------------------------------------------------------------
@@ -110,17 +114,18 @@ function ns.OnWelcomeEvent(event, ...)
         if type(text) ~= "string" or ns.Secret(text) or ns.Secret(sender) then return end
         OnGuildChat(text, sender)
     elseif event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN" then
-        -- El juego no ha dejado escribir solo: a partir de ahora, con un clic.
+        -- El juego no ha dejado enviarlo solo esta vez: un clic lo envía.
+        -- La próxima bienvenida vuelve a intentarlo sola.
         local addon = ...
         local last = ns.lastAttempt
         if addon ~= ADDON or not last or GetServerTime() - last.at > 2 then return end
-        local name = last.name
         ns.lastAttempt = nil
-        if not ns.db.needClick then
-            ns.db.needClick = true
+        if InPvP() then return end
+        if not ns.warned then -- el aviso, como mucho una vez por sesión
+            ns.warned = true
             ns.Print(L.BLOCKED)
         end
-        Ask(name)
+        Ask(last.name)
     end
 end
 

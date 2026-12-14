@@ -26,6 +26,8 @@ CANCEL = "Cancel"
 function UnitName(unit) if unit == "player" then return WOW.me end end
 function Ambiguate(name) return (name:match("^[^-]+")) end
 function IsInGuild() return WOW.inGuild end
+-- WOW.instance: nil fuera, "pvp" en campo de batalla, "arena", "party"...
+function IsInInstance() return WOW.instance ~= nil, WOW.instance or "none" end
 function GetGuildInfo(unit) if unit == "player" and WOW.inGuild then return WOW.guild end end
 -- Con WOW.blockChat el juego no deja escribir solo y avisa como el cliente real.
 function SendChatMessage(text, chat)

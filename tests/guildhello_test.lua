@@ -2,10 +2,10 @@
 local T = {}
 
 local function Reset(ns, WOW)
-    WOW.sent, WOW.popup, WOW.blockChat, WOW.inGuild = {}, nil, false, true
+    WOW.sent, WOW.popup, WOW.blockChat, WOW.inGuild, WOW.instance = {}, nil, false, true, nil
     WOW.advance(60) -- vacía esperas de otros tests
     WOW.sent = {}
-    ns.db.enabled, ns.db.needClick, ns.db.last = true, nil, nil
+    ns.db.enabled, ns.db.last, ns.warned = true, nil, nil
     wipe(ns.db.custom)
 end
 
@@ -74,15 +74,60 @@ T["si el juego bloquea el chat, pregunta y un clic lo envía"] = function(ns, WO
     WOW.advance(10)
     assert(#WOW.sent == 0, "bloqueado")
     assert(WOW.popup and WOW.popup.text:find("Nuevito", 1, true), "pregunta con un botón")
-    assert(ns.db.needClick, "lo recuerda")
     WOW.answer(true)
     assert(#WOW.sent == 1 and WOW.sent[1].text:find("Nuevito", 1, true), "el clic envía")
-    -- La siguiente vez pregunta directamente, sin intentarlo solo.
     Join(WOW, "Otro")
     WOW.advance(10)
     assert(WOW.popup and WOW.popup.text:find("Otro", 1, true))
     WOW.answer(false)
     assert(#WOW.sent == 1, "cancelar no envía")
+end
+
+T["un bloqueo no deja el clic puesto: la siguiente vez lo intenta solo"] = function(ns, WOW)
+    Reset(ns, WOW)
+    WOW.blockChat = true
+    Join(WOW, "Nuevito")
+    WOW.advance(10)
+    WOW.answer(false)
+    WOW.blockChat = false
+    Join(WOW, "Otro")
+    WOW.advance(10)
+    assert(WOW.popup == nil, "no pregunta si el juego deja enviarlo")
+    assert(#WOW.sent == 1 and WOW.sent[1].text:find("Otro", 1, true), "enviado solo")
+end
+
+T["el aviso del bloqueo sale como mucho una vez por sesión"] = function(ns, WOW)
+    Reset(ns, WOW)
+    WOW.blockChat = true
+    local before = #WOW.printed
+    Join(WOW, "Uno")
+    WOW.advance(10)
+    WOW.answer(false)
+    Join(WOW, "Dos")
+    WOW.advance(10)
+    WOW.answer(false)
+    local warnings = 0
+    for i = before + 1, #WOW.printed do
+        if tostring(WOW.printed[i]):find(ns.L.BLOCKED, 1, true) then warnings = warnings + 1 end
+    end
+    assert(warnings == 1, "avisos: " .. warnings)
+end
+
+T["en campos de batalla y arenas no pide clic"] = function(ns, WOW)
+    for _, kind in ipairs({ "pvp", "arena" }) do
+        Reset(ns, WOW)
+        WOW.blockChat, WOW.instance = true, kind
+        Join(WOW, "Nuevito")
+        WOW.advance(10)
+        assert(WOW.popup == nil, "sin aviso en " .. kind)
+        assert(#WOW.sent == 0)
+    end
+    Reset(ns, WOW)
+    WOW.blockChat, WOW.instance = true, "party"
+    Join(WOW, "Nuevito")
+    WOW.advance(10)
+    assert(WOW.popup, "en mazmorra sí pregunta")
+    WOW.answer(false)
 end
 
 T["de partida trae un mensaje sencillo en el idioma del cliente, ya escrito"] = function(ns, WOW)

@@ -260,6 +260,7 @@ events:SetScript("OnEvent", function(self, event, ...)
         db.minimap = db.minimap or {}
         if db.enabled == nil then db.enabled = true end
         db.style, db.lang = nil, nil -- ajustes de la primera versión de prueba
+        db.needClick = nil -- la 0.1.0 dejaba el clic puesto para siempre
         -- De partida, un mensaje sencillo en el idioma del cliente, ya escrito
         -- en el cuadro para que cada uno lo cambie a su gusto.
         db.custom = db.custom or { L.DEFAULT_MESSAGE }
