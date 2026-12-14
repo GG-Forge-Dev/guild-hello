@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2
+- No more ADDON_ACTION_BLOCKED errors: before sending, GuildHello checks whether the game restricts addon chat and, if so, waits (up to a minute) for it to lift instead of trying.
+- Still restricted after a minute: it asks for a click, except in battlegrounds and arenas.
+
 ## 0.1.1
 - One blocked send no longer makes GuildHello ask for a click forever: every welcome tries to go out by itself, and it only asks when the game blocks that one.
 - Never asks for a click in battlegrounds or arenas.

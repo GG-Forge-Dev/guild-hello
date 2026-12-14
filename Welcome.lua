@@ -3,13 +3,16 @@
 -- espera unos segundos al azar y le da la bienvenida en el chat de hermandad.
 -- Si en esa espera alguien ya lo ha nombrado en el chat (a mano o con este
 -- addon), no saluda: así diez miembros con el addon no mandan diez mensajes.
--- Siempre intenta enviarlo solo. Si el juego lo bloquea esa vez, pregunta con
--- un botón (un clic envía); en campos de batalla y arenas no pregunta.
+-- Si el juego tiene el chat restringido para los addons (combate, encuentros...),
+-- espera a que se levante sin intentarlo, para no provocar el error del juego.
+-- Si no se levanta en un minuto, pregunta con un botón (un clic envía); en
+-- campos de batalla y arenas no pregunta.
 local ADDON, ns = ...
 local L = ns.L
 
 local MIN_WAIT, MAX_WAIT = 3, 8 -- segundos antes de saludar
 local MAX_PENDING = 5            -- invitaciones en masa: no más de 5 a la vez
+local RETRY, MAX_TRIES = 5, 12   -- chat restringido: reintenta cada 5 s durante 1 min
 
 local pending = {} -- nombre en minúsculas -> { name = "Nombre" }
 local asking       -- nombre del aviso con botón que está abierto
@@ -46,6 +49,19 @@ local function Send(name)
     send(text, "GUILD")
 end
 
+-- En campos de batalla y arenas un aviso con botón molesta: ahí no se pregunta.
+local function InPvP()
+    if not IsInInstance then return false end
+    local _, kind = IsInInstance()
+    return kind == "pvp" or kind == "arena"
+end
+
+-- true si el juego no deja ahora que los addons escriban en el chat.
+local function Locked()
+    local check = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
+    return check and check() and true or false
+end
+
 local function Ask(name)
     asking = name
     StaticPopupDialogs.GUILDHELLO_ASK = StaticPopupDialogs.GUILDHELLO_ASK or {
@@ -62,18 +78,21 @@ local function Ask(name)
     StaticPopup_Show("GUILDHELLO_ASK", string.format(L.ASK, name))
 end
 
-local function Welcome(name)
+local function Welcome(name, tries)
     local key = strlower(name)
     if not pending[key] then return end -- alguien ya lo saludó
+    if Locked() then
+        tries = (tries or 0) + 1
+        if tries < MAX_TRIES then
+            C_Timer.After(RETRY, function() Welcome(name, tries) end)
+            return
+        end
+        pending[key] = nil
+        if not InPvP() then Ask(name) end
+        return
+    end
     pending[key] = nil
     Send(name)
-end
-
--- En campos de batalla y arenas un aviso con botón molesta: ahí no se pregunta.
-local function InPvP()
-    if not IsInInstance then return false end
-    local _, kind = IsInInstance()
-    return kind == "pvp" or kind == "arena"
 end
 
 ------------------------------------------------------------------------

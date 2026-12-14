@@ -2,7 +2,7 @@
 local T = {}
 
 local function Reset(ns, WOW)
-    WOW.sent, WOW.popup, WOW.blockChat, WOW.inGuild, WOW.instance = {}, nil, false, true, nil
+    WOW.sent, WOW.popup, WOW.blockChat, WOW.inGuild, WOW.instance, WOW.lockdown = {}, nil, false, true, nil, nil
     WOW.advance(60) -- vacía esperas de otros tests
     WOW.sent = {}
     ns.db.enabled, ns.db.last, ns.warned = true, nil, nil
@@ -128,6 +128,52 @@ T["en campos de batalla y arenas no pide clic"] = function(ns, WOW)
     WOW.advance(10)
     assert(WOW.popup, "en mazmorra sí pregunta")
     WOW.answer(false)
+end
+
+T["con el chat restringido espera sin provocar el error y envía al levantarse"] = function(ns, WOW)
+    Reset(ns, WOW)
+    WOW.lockdown = true
+    local blocked = 0
+    local before = WOW.fire
+    WOW.fire = function(event, ...)
+        if event == "ADDON_ACTION_BLOCKED" then blocked = blocked + 1 end
+        return before(event, ...)
+    end
+    Join(WOW, "Nuevito")
+    WOW.advance(10)
+    WOW.advance(20)
+    assert(#WOW.sent == 0 and WOW.popup == nil, "espera")
+    WOW.lockdown = false
+    WOW.advance(5)
+    WOW.fire = before
+    assert(blocked == 0, "no llama a la función bloqueada")
+    assert(#WOW.sent == 1 and WOW.sent[1].text:find("Nuevito", 1, true), "enviado al levantarse")
+end
+
+T["con el chat restringido, si otro saluda en la espera no envía"] = function(ns, WOW)
+    Reset(ns, WOW)
+    WOW.lockdown = true
+    Join(WOW, "Nuevito")
+    WOW.advance(15)
+    WOW.fire("CHAT_MSG_GUILD", "bienvenido Nuevito", "Otro")
+    WOW.lockdown = false
+    WOW.advance(10)
+    assert(#WOW.sent == 0)
+end
+
+T["si el chat sigue restringido un minuto: pregunta fuera de PvP, en BG no"] = function(ns, WOW)
+    Reset(ns, WOW)
+    WOW.lockdown = true
+    Join(WOW, "Nuevito")
+    for _ = 1, 20 do WOW.advance(5) end
+    assert(WOW.popup and WOW.popup.text:find("Nuevito", 1, true), "pregunta")
+    WOW.answer(true)
+    assert(#WOW.sent == 1, "el clic envía")
+    Reset(ns, WOW)
+    WOW.lockdown, WOW.instance = true, "pvp"
+    Join(WOW, "Otro")
+    for _ = 1, 20 do WOW.advance(5) end
+    assert(WOW.popup == nil and #WOW.sent == 0, "en BG ni pregunta ni envía")
 end
 
 T["de partida trae un mensaje sencillo en el idioma del cliente, ya escrito"] = function(ns, WOW)

@@ -26,12 +26,14 @@ CANCEL = "Cancel"
 function UnitName(unit) if unit == "player" then return WOW.me end end
 function Ambiguate(name) return (name:match("^[^-]+")) end
 function IsInGuild() return WOW.inGuild end
+-- WOW.lockdown: el juego tiene el chat restringido para los addons.
+C_ChatInfo = { InChatMessagingLockdown = function() return WOW.lockdown == true end }
 -- WOW.instance: nil fuera, "pvp" en campo de batalla, "arena", "party"...
 function IsInInstance() return WOW.instance ~= nil, WOW.instance or "none" end
 function GetGuildInfo(unit) if unit == "player" and WOW.inGuild then return WOW.guild end end
 -- Con WOW.blockChat el juego no deja escribir solo y avisa como el cliente real.
 function SendChatMessage(text, chat)
-    if WOW.blockChat and not WOW.hardware then
+    if (WOW.blockChat or WOW.lockdown) and not WOW.hardware then
         WOW.fire("ADDON_ACTION_BLOCKED", ADDON_NAME, "SendChatMessage()")
         return
     end
