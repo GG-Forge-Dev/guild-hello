@@ -13,7 +13,7 @@ When someone joins your guild, GuildHello welcomes them in guild chat after a fe
 - `/guildhello minimap`: show or hide the minimap icon.
 - The message can use `{name}` and `{guild}`. With several lines, one is picked at random.
 
-It sends the welcome by itself. While the game restricts addon chat (for example in combat), it waits for the restriction to lift instead of triggering a game error; if it is still restricted after a minute, it asks you and one click sends it. In battlegrounds and arenas it never asks.
+It sends the welcome by itself. While the game restricts addon chat (in combat, boss encounters, keystones or PvP matches), it waits for the restriction to lift instead of triggering a game error; if it is still restricted after 3 minutes, it skips that welcome. If the game blocks a welcome anyway, it asks you and one click sends it. In battlegrounds and arenas it never asks.
 
 ## Lightweight
 It only listens to the "has joined the guild" system message. No background timers, and the window is created only when you open it.

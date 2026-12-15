@@ -3,6 +3,8 @@ local T = {}
 
 local function Reset(ns, WOW)
     WOW.sent, WOW.popup, WOW.blockChat, WOW.inGuild, WOW.instance, WOW.lockdown = {}, nil, false, true, nil, nil
+    WOW.combat = nil
+    wipe(WOW.restricted)
     WOW.advance(60) -- vacía esperas de otros tests
     WOW.sent = {}
     ns.db.enabled, ns.db.last, ns.warned = true, nil, nil
@@ -161,19 +163,92 @@ T["con el chat restringido, si otro saluda en la espera no envía"] = function(n
     assert(#WOW.sent == 0)
 end
 
-T["si el chat sigue restringido un minuto: pregunta fuera de PvP, en BG no"] = function(ns, WOW)
+-- Cuenta los ADDON_ACTION_BLOCKED (el error que ve el jugador) mientras corre fn.
+local function CountBlocked(WOW, fn)
+    local blocked, before = 0, WOW.fire
+    WOW.fire = function(event, ...)
+        if event == "ADDON_ACTION_BLOCKED" then blocked = blocked + 1 end
+        return before(event, ...)
+    end
+    fn()
+    WOW.fire = before
+    return blocked
+end
+
+T["si el chat sigue restringido 3 minutos: no saluda ni pregunta"] = function(ns, WOW)
     Reset(ns, WOW)
     WOW.lockdown = true
-    Join(WOW, "Nuevito")
-    for _ = 1, 20 do WOW.advance(5) end
-    assert(WOW.popup and WOW.popup.text:find("Nuevito", 1, true), "pregunta")
-    WOW.answer(true)
-    assert(#WOW.sent == 1, "el clic envía")
+    local blocked = CountBlocked(WOW, function()
+        Join(WOW, "Nuevito")
+        for _ = 1, 40 do WOW.advance(5) end
+        WOW.lockdown = false
+        WOW.advance(10)
+    end)
+    assert(blocked == 0, "sin error")
+    assert(WOW.popup == nil and #WOW.sent == 0, "se rinde en silencio")
+end
+
+T["en combate espera sin provocar el error y envía al salir"] = function(ns, WOW)
     Reset(ns, WOW)
-    WOW.lockdown, WOW.instance = true, "pvp"
-    Join(WOW, "Otro")
-    for _ = 1, 20 do WOW.advance(5) end
-    assert(WOW.popup == nil and #WOW.sent == 0, "en BG ni pregunta ni envía")
+    WOW.combat = true
+    local blocked = CountBlocked(WOW, function()
+        Join(WOW, "Nuevito")
+        WOW.advance(30)
+        assert(#WOW.sent == 0 and WOW.popup == nil, "espera")
+        WOW.combat = false
+        WOW.advance(5)
+    end)
+    assert(blocked == 0, "no llama a la función bloqueada")
+    assert(#WOW.sent == 1 and WOW.sent[1].text:find("Nuevito", 1, true), "enviado al salir de combate")
+end
+
+T["con una restricción de addons activa (partida PvP, encuentro...) espera"] = function(ns, WOW)
+    for _, kind in ipairs({ "PvPMatch", "Encounter", "ChallengeMode", "Chat" }) do
+        Reset(ns, WOW)
+        WOW.restricted[kind] = true
+        local blocked = CountBlocked(WOW, function()
+            Join(WOW, "Nuevito")
+            WOW.advance(30)
+            assert(#WOW.sent == 0, "espera con " .. kind)
+            WOW.restricted[kind] = nil
+            WOW.advance(5)
+        end)
+        assert(blocked == 0, "sin error con " .. kind)
+        assert(#WOW.sent == 1, "enviado al levantarse " .. kind)
+    end
+end
+
+T["un valor secreto cuenta como restringido"] = function(ns, WOW)
+    Reset(ns, WOW)
+    local secret = {}
+    issecretvalue = function(v) return v == secret end
+    local real = C_ChatInfo.InChatMessagingLockdown
+    C_ChatInfo.InChatMessagingLockdown = function() return secret end
+    Join(WOW, "Nuevito")
+    WOW.advance(30)
+    assert(#WOW.sent == 0, "espera")
+    C_ChatInfo.InChatMessagingLockdown = real
+    issecretvalue = nil
+    WOW.advance(5)
+    assert(#WOW.sent == 1, "enviado al poder leerlo")
+end
+
+T["clic con el chat restringido: no provoca el error, espera y lo envía solo"] = function(ns, WOW)
+    Reset(ns, WOW)
+    WOW.blockChat = true
+    Join(WOW, "Nuevito")
+    WOW.advance(10)
+    assert(WOW.popup, "pregunta")
+    WOW.blockChat, WOW.combat = false, true
+    local blocked = CountBlocked(WOW, function()
+        WOW.answer(true)
+        WOW.advance(20)
+        assert(#WOW.sent == 0, "espera")
+        WOW.combat = false
+        WOW.advance(5)
+    end)
+    assert(blocked == 0, "sin error")
+    assert(#WOW.sent == 1 and WOW.sent[1].text:find("Nuevito", 1, true), "enviado al salir de combate")
 end
 
 T["de partida trae un mensaje sencillo en el idioma del cliente, ya escrito"] = function(ns, WOW)

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.3
+- Fixes the ADDON_ACTION_BLOCKED error that could still appear: the game's chat-restriction check does not cover combat, so GuildHello now also waits while you are in combat, in a boss encounter, a keystone or a PvP match.
+- Still restricted after 3 minutes: it skips that welcome quietly instead of asking (a click would be blocked too).
+- Clicking Send while the chat is restricted no longer triggers the error: it waits and sends it when allowed.
+
 ## 0.1.2
 - No more ADDON_ACTION_BLOCKED errors: before sending, GuildHello checks whether the game restricts addon chat and, if so, waits (up to a minute) for it to lift instead of trying.
 - Still restricted after a minute: it asks for a click, except in battlegrounds and arenas.

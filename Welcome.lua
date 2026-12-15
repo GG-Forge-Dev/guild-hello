@@ -3,19 +3,21 @@
 -- espera unos segundos al azar y le da la bienvenida en el chat de hermandad.
 -- Si en esa espera alguien ya lo ha nombrado en el chat (a mano o con este
 -- addon), no saluda: así diez miembros con el addon no mandan diez mensajes.
--- Si el juego tiene el chat restringido para los addons (combate, encuentros...),
--- espera a que se levante sin intentarlo, para no provocar el error del juego.
--- Si no se levanta en un minuto, pregunta con un botón (un clic envía); en
+-- Si el juego tiene el chat restringido para los addons (combate, encuentros,
+-- partidas PvP...), espera a que se levante sin intentarlo, para no provocar el
+-- error del juego. Si no se levanta en 3 minutos, no saluda.
+-- Si aun así el juego lo bloquea, pregunta con un botón (un clic envía); en
 -- campos de batalla y arenas no pregunta.
 local ADDON, ns = ...
 local L = ns.L
 
 local MIN_WAIT, MAX_WAIT = 3, 8 -- segundos antes de saludar
 local MAX_PENDING = 5            -- invitaciones en masa: no más de 5 a la vez
-local RETRY, MAX_TRIES = 5, 12   -- chat restringido: reintenta cada 5 s durante 1 min
+local RETRY, MAX_TRIES = 5, 36   -- chat restringido: reintenta cada 5 s durante 3 min
 
 local pending = {} -- nombre en minúsculas -> { name = "Nombre" }
 local asking       -- nombre del aviso con botón que está abierto
+local Welcome
 
 local function Short(name)
     if not name then return nil end
@@ -56,10 +58,29 @@ local function InPvP()
     return kind == "pvp" or kind == "arena"
 end
 
--- true si el juego no deja ahora que los addons escriban en el chat.
+-- Un valor secreto (ilegible para los addons) cuenta como "sí": mejor esperar.
+local function On(v)
+    if issecretvalue and issecretvalue(v) then return true end
+    return v == true
+end
+
+local RESTRICTIONS = { "Chat", "Combat", "Encounter", "ChallengeMode", "PvPMatch" }
+
+-- true si el juego no deja ahora que los addons escriban en el chat. La
+-- restricción del chat no cubre todos los casos (el combate, por ejemplo),
+-- así que mira también el combate, los encuentros y las restricciones de addons.
 local function Locked()
-    local check = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
-    return check and check() and true or false
+    if InCombatLockdown and InCombatLockdown() then return true end
+    local chat = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
+    if chat and On(chat()) then return true end
+    if IsEncounterInProgress and On(IsEncounterInProgress()) then return true end
+    local R, E = C_RestrictedActions, Enum and Enum.AddOnRestrictionType
+    if R and R.IsAddOnRestrictionActive and E then
+        for _, kind in ipairs(RESTRICTIONS) do
+            if E[kind] ~= nil and On(R.IsAddOnRestrictionActive(E[kind])) then return true end
+        end
+    end
+    return false
 end
 
 local function Ask(name)
@@ -68,7 +89,15 @@ local function Ask(name)
         text = "%s",
         button1 = L.SEND,
         button2 = CANCEL,
-        OnAccept = function() if asking then Send(asking) end asking = nil end,
+        OnAccept = function()
+            local name = asking
+            asking = nil
+            if not name then return end
+            if not Locked() then return Send(name) end
+            -- Restringido justo ahora: espera a que se levante y lo envía solo.
+            pending[strlower(name)] = { name = name }
+            Welcome(name)
+        end,
         OnCancel = function() asking = nil end,
         timeout = 60,
         whileDead = true,
@@ -78,7 +107,7 @@ local function Ask(name)
     StaticPopup_Show("GUILDHELLO_ASK", string.format(L.ASK, name))
 end
 
-local function Welcome(name, tries)
+function Welcome(name, tries)
     local key = strlower(name)
     if not pending[key] then return end -- alguien ya lo saludó
     if Locked() then
@@ -87,8 +116,7 @@ local function Welcome(name, tries)
             C_Timer.After(RETRY, function() Welcome(name, tries) end)
             return
         end
-        pending[key] = nil
-        if not InPvP() then Ask(name) end
+        pending[key] = nil -- 3 minutos restringido: no saluda (ni pregunta)
         return
     end
     pending[key] = nil

@@ -5,7 +5,7 @@
 ## Notes-esMX: Da la bienvenida a los nuevos de la hermandad con tu propio mensaje.
 ## Notes-ptBR: Dá boas-vindas aos novos da guilda com sua própria mensagem.
 ## Author: GG Forge
-## Version: 0.1.2
+## Version: 0.1.3
 ## IconTexture: Interface\AddOns\GuildHello\Media\Icon
 ## X-Curse-Project-ID: 1870547
 ## X-Wago-ID: jK8WEj6y

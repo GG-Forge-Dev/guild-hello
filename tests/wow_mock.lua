@@ -16,7 +16,7 @@ end
 function wipe(t) for k in pairs(t) do t[k] = nil end return t end
 function GetLocale() return WOW.locale end
 function GetServerTime() return WOW.now end
-function InCombatLockdown() return false end
+function InCombatLockdown() return WOW.combat == true end
 BackdropTemplateMixin = {}
 
 -- Hermandad, chat y ventanas de aviso.
@@ -28,12 +28,22 @@ function Ambiguate(name) return (name:match("^[^-]+")) end
 function IsInGuild() return WOW.inGuild end
 -- WOW.lockdown: el juego tiene el chat restringido para los addons.
 C_ChatInfo = { InChatMessagingLockdown = function() return WOW.lockdown == true end }
+-- WOW.restricted["PvPMatch"] = true: esa restricción de addons está activa.
+WOW.restricted = {}
+Enum = { AddOnRestrictionType = { Combat = 0, Encounter = 1, ChallengeMode = 2, PvPMatch = 3, Chat = 4 } }
+C_RestrictedActions = { IsAddOnRestrictionActive = function(kind)
+    for name, value in pairs(Enum.AddOnRestrictionType) do
+        if value == kind then return WOW.restricted[name] == true end
+    end
+    return false
+end }
 -- WOW.instance: nil fuera, "pvp" en campo de batalla, "arena", "party"...
 function IsInInstance() return WOW.instance ~= nil, WOW.instance or "none" end
 function GetGuildInfo(unit) if unit == "player" and WOW.inGuild then return WOW.guild end end
--- Con WOW.blockChat el juego no deja escribir solo y avisa como el cliente real.
+-- Con WOW.blockChat el juego no deja escribir solo (un clic sí); restringido o en
+-- combate no deja ni con clic. Avisa como el cliente real.
 function SendChatMessage(text, chat)
-    if (WOW.blockChat or WOW.lockdown) and not WOW.hardware then
+    if WOW.lockdown or WOW.combat or next(WOW.restricted) or (WOW.blockChat and not WOW.hardware) then
         WOW.fire("ADDON_ACTION_BLOCKED", ADDON_NAME, "SendChatMessage()")
         return
     end

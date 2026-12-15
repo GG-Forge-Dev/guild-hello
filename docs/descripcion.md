@@ -30,7 +30,7 @@ Automatically welcome new guild members in guild chat with your own message.
 2. If anyone already greeted them by name in the meantime, it stays quiet, so ten members with the addon don't send ten welcomes.
 3. Write your message with `{name}` and `{guild}`. It starts with a simple one in English, Spanish or Portuguese, following your client.
 
-It sends the welcome by itself. While the game restricts addon chat (for example in combat), it waits instead of triggering a game error; if it is still restricted after a minute, it asks you and one click sends it. In battlegrounds and arenas it never asks.
+It sends the welcome by itself. While the game restricts addon chat (in combat, boss encounters, keystones or PvP matches), it waits instead of triggering a game error; if it is still restricted after 3 minutes, it skips that welcome. If the game blocks a welcome anyway, it asks you and one click sends it. In battlegrounds and arenas it never asks.
 
 ## Commands
 
