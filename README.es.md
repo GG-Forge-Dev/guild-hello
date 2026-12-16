@@ -13,7 +13,7 @@ Cuando alguien entra en tu hermandad, GuildHello le da la bienvenida en el chat 
 - `/guildhello minimap`: muestra u oculta el icono del minimapa.
 - El mensaje puede usar `{nombre}` y `{hermandad}` (o `{name}` y `{guild}`). Con varias líneas, se elige una al azar.
 
-Envía la bienvenida solo. Mientras el juego restringe el chat a los addons (en combate, encuentros con jefes, piedras angulares o partidas PvP), espera a que se levante en vez de provocar un error del juego; si sigue restringido tras 3 minutos, se salta esa bienvenida. Si aun así el juego bloquea una, te pregunta y un clic la envía. En campos de batalla y arenas nunca pregunta.
+Envía la bienvenida solo. Mientras el juego restringe el chat a los addons (en combate, encuentros con jefes, piedras angulares o partidas PvP), espera a que se levante en vez de provocar un error del juego; si sigue restringido tras 3 minutos, se salta esa bienvenida. Si aun así el juego bloquea una, te pregunta y un clic la envía, y el resto de esa sesión pregunta en vez de intentarlo solo, para que el error no se repita. En campos de batalla y arenas nunca pregunta.
 
 ## Ligero
 Solo escucha el aviso del sistema de "se ha unido a la hermandad". Sin temporizadores en segundo plano, y la ventana se crea solo al abrirla.

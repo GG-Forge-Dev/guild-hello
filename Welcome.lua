@@ -6,8 +6,11 @@
 -- Si el juego tiene el chat restringido para los addons (combate, encuentros,
 -- partidas PvP...), espera a que se levante sin intentarlo, para no provocar el
 -- error del juego. Si no se levanta en 3 minutos, no saluda.
--- Si aun así el juego lo bloquea, pregunta con un botón (un clic envía); en
--- campos de batalla y arenas no pregunta.
+-- Si aun así el juego lo bloquea, pregunta con un botón (un clic envía) y el
+-- resto de la sesión ya no lo intenta solo: pregunta directamente, para no
+-- repetir el error. En campos de batalla y arenas no pregunta.
+-- Cada bloqueo deja una línea con el estado del juego en GuildHelloDB.blocks
+-- (las 10 últimas), para saber qué lo provoca.
 local ADDON, ns = ...
 local L = ns.L
 
@@ -94,7 +97,8 @@ local function Ask(name)
             asking = nil
             if not name then return end
             if not Locked() then return Send(name) end
-            -- Restringido justo ahora: espera a que se levante y lo envía solo.
+            -- Restringido justo ahora: espera a que se levante y vuelve a preguntar.
+            ns.manual = true
             pending[strlower(name)] = { name = name }
             Welcome(name)
         end,
@@ -120,7 +124,39 @@ function Welcome(name, tries)
         return
     end
     pending[key] = nil
+    if ns.manual then -- ya bloqueó en esta sesión: pregunta en vez de intentarlo
+        if not InPvP() then Ask(name) end
+        return
+    end
     Send(name)
+end
+
+-- Una línea con el estado del juego en el momento del bloqueo.
+local function Show(v)
+    if issecretvalue and issecretvalue(v) then return "secret" end
+    return tostring(v)
+end
+
+local function LogBlock()
+    local _, kind = IsInInstance()
+    local chat = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
+    local parts = {
+        date and date("%Y-%m-%d %H:%M:%S") or tostring(GetServerTime()),
+        "zone=" .. Show(GetRealZoneText and GetRealZoneText()),
+        "inst=" .. Show(kind),
+        "combat=" .. Show(InCombatLockdown()),
+        "lock=" .. Show(chat and chat()),
+        "afk=" .. Show(UnitIsAFK and UnitIsAFK("player")),
+        "group=" .. Show(IsInGroup and IsInGroup()),
+    }
+    local R, E = C_RestrictedActions, Enum and Enum.AddOnRestrictionType
+    if R and R.IsAddOnRestrictionActive and E then
+        for k, v in pairs(E) do parts[#parts + 1] = k .. "=" .. Show(R.IsAddOnRestrictionActive(v)) end
+    end
+    local blocks = ns.db.blocks or {}
+    ns.db.blocks = blocks
+    table.insert(blocks, 1, table.concat(parts, " "))
+    while #blocks > 10 do table.remove(blocks) end
 end
 
 ------------------------------------------------------------------------
@@ -161,12 +197,14 @@ function ns.OnWelcomeEvent(event, ...)
         if type(text) ~= "string" or ns.Secret(text) or ns.Secret(sender) then return end
         OnGuildChat(text, sender)
     elseif event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN" then
-        -- El juego no ha dejado enviarlo solo esta vez: un clic lo envía.
-        -- La próxima bienvenida vuelve a intentarlo sola.
+        -- El juego no ha dejado enviarlo solo: un clic lo envía, y hasta que
+        -- vuelvas a entrar ya no lo intenta solo (pregunta directamente).
         local addon = ...
         local last = ns.lastAttempt
         if addon ~= ADDON or not last or GetServerTime() - last.at > 2 then return end
         ns.lastAttempt = nil
+        ns.manual = true
+        pcall(LogBlock)
         if InPvP() then return end
         if not ns.warned then -- el aviso, como mucho una vez por sesión
             ns.warned = true

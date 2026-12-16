@@ -7,7 +7,7 @@ local function Reset(ns, WOW)
     wipe(WOW.restricted)
     WOW.advance(60) -- vacía esperas de otros tests
     WOW.sent = {}
-    ns.db.enabled, ns.db.last, ns.warned = true, nil, nil
+    ns.db.enabled, ns.db.last, ns.warned, ns.manual, ns.db.blocks = true, nil, nil, nil, nil
     wipe(ns.db.custom)
 end
 
@@ -85,17 +85,45 @@ T["si el juego bloquea el chat, pregunta y un clic lo envía"] = function(ns, WO
     assert(#WOW.sent == 1, "cancelar no envía")
 end
 
-T["un bloqueo no deja el clic puesto: la siguiente vez lo intenta solo"] = function(ns, WOW)
+T["tras un bloqueo, el resto de la sesión pregunta sin intentarlo"] = function(ns, WOW)
     Reset(ns, WOW)
     WOW.blockChat = true
     Join(WOW, "Nuevito")
     WOW.advance(10)
     WOW.answer(false)
-    WOW.blockChat = false
+    local blocked, before = 0, WOW.fire
+    WOW.fire = function(event, ...)
+        if event == "ADDON_ACTION_BLOCKED" then blocked = blocked + 1 end
+        return before(event, ...)
+    end
     Join(WOW, "Otro")
     WOW.advance(10)
-    assert(WOW.popup == nil, "no pregunta si el juego deja enviarlo")
-    assert(#WOW.sent == 1 and WOW.sent[1].text:find("Otro", 1, true), "enviado solo")
+    WOW.fire = before
+    assert(blocked == 0, "no repite el error")
+    assert(WOW.popup and WOW.popup.text:find("Otro", 1, true), "pregunta directamente")
+    WOW.answer(true)
+    assert(#WOW.sent == 1 and WOW.sent[1].text:find("Otro", 1, true), "el clic envía")
+    -- Nueva sesión: vuelve a intentarlo solo.
+    ns.manual = nil
+    WOW.blockChat = false
+    Join(WOW, "Tercero")
+    WOW.advance(10)
+    assert(WOW.popup == nil and #WOW.sent == 2, "enviado solo en la nueva sesión")
+end
+
+T["cada bloqueo guarda el estado del juego (las 10 últimas)"] = function(ns, WOW)
+    Reset(ns, WOW)
+    WOW.blockChat, WOW.instance = true, "pvp"
+    WOW.restricted.PvPMatch = nil
+    for i = 1, 12 do
+        ns.manual = nil
+        Join(WOW, "Nuevo" .. i)
+        WOW.advance(10)
+    end
+    local blocks = ns.db.blocks
+    assert(blocks and #blocks == 10, "10 líneas, no " .. tostring(blocks and #blocks))
+    assert(blocks[1]:find("inst=pvp", 1, true) and blocks[1]:find("combat=false", 1, true)
+        and blocks[1]:find("PvPMatch=false", 1, true), blocks[1])
 end
 
 T["el aviso del bloqueo sale como mucho una vez por sesión"] = function(ns, WOW)
@@ -233,7 +261,7 @@ T["un valor secreto cuenta como restringido"] = function(ns, WOW)
     assert(#WOW.sent == 1, "enviado al poder leerlo")
 end
 
-T["clic con el chat restringido: no provoca el error, espera y lo envía solo"] = function(ns, WOW)
+T["clic con el chat restringido: no provoca el error, espera y vuelve a preguntar"] = function(ns, WOW)
     Reset(ns, WOW)
     WOW.blockChat = true
     Join(WOW, "Nuevito")
@@ -243,12 +271,14 @@ T["clic con el chat restringido: no provoca el error, espera y lo envía solo"] 
     local blocked = CountBlocked(WOW, function()
         WOW.answer(true)
         WOW.advance(20)
-        assert(#WOW.sent == 0, "espera")
+        assert(#WOW.sent == 0 and WOW.popup == nil, "espera")
         WOW.combat = false
         WOW.advance(5)
     end)
     assert(blocked == 0, "sin error")
-    assert(#WOW.sent == 1 and WOW.sent[1].text:find("Nuevito", 1, true), "enviado al salir de combate")
+    assert(WOW.popup and WOW.popup.text:find("Nuevito", 1, true), "vuelve a preguntar al salir de combate")
+    WOW.answer(true)
+    assert(#WOW.sent == 1 and WOW.sent[1].text:find("Nuevito", 1, true), "el clic envía")
 end
 
 T["de partida trae un mensaje sencillo en el idioma del cliente, ya escrito"] = function(ns, WOW)

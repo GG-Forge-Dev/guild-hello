@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4
+- If the game still blocks a welcome, the error shows at most once per session: for the rest of the session GuildHello asks (one click sends it) instead of trying by itself. Next session it tries by itself again.
+- Each block saves one line with the game state (zone, combat, restrictions) in the saved variables, the last 10, to find what causes it.
+
 ## 0.1.3
 - Fixes the ADDON_ACTION_BLOCKED error that could still appear: the game's chat-restriction check does not cover combat, so GuildHello now also waits while you are in combat, in a boss encounter, a keystone or a PvP match.
 - Still restricted after 3 minutes: it skips that welcome quietly instead of asking (a click would be blocked too).
