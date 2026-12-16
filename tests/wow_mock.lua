@@ -40,10 +40,10 @@ end }
 -- WOW.instance: nil fuera, "pvp" en campo de batalla, "arena", "party"...
 function IsInInstance() return WOW.instance ~= nil, WOW.instance or "none" end
 function GetGuildInfo(unit) if unit == "player" and WOW.inGuild then return WOW.guild end end
--- Con WOW.blockChat el juego no deja escribir solo (un clic sí); restringido o en
--- combate no deja ni con clic. Avisa como el cliente real.
+-- Como el cliente real: un addon solo escribe desde una pulsación del jugador,
+-- y restringido o en combate ni así. Si no, avisa con ADDON_ACTION_BLOCKED.
 function SendChatMessage(text, chat)
-    if WOW.lockdown or WOW.combat or next(WOW.restricted) or (WOW.blockChat and not WOW.hardware) then
+    if WOW.lockdown or WOW.combat or next(WOW.restricted) or not WOW.hardware then
         WOW.fire("ADDON_ACTION_BLOCKED", ADDON_NAME, "SendChatMessage()")
         return
     end
@@ -51,6 +51,7 @@ function SendChatMessage(text, chat)
 end
 StaticPopupDialogs = {}
 function StaticPopup_Show(which, text) WOW.popup = { which = which, text = text, dialog = StaticPopupDialogs[which] } end
+function StaticPopup_Hide(which) if WOW.popup and WOW.popup.which == which then WOW.popup = nil end end
 -- Pulsa un botón del aviso abierto (es una pulsación del jugador).
 function WOW.answer(accept)
     local p = WOW.popup

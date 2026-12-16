@@ -1,26 +1,24 @@
 -- GuildHello - by GG Forge
 -- Cuando el chat del sistema dice que alguien ha entrado en la hermandad,
--- espera unos segundos al azar y le da la bienvenida en el chat de hermandad.
--- Si en esa espera alguien ya lo ha nombrado en el chat (a mano o con este
--- addon), no saluda: así diez miembros con el addon no mandan diez mensajes.
--- Si el juego tiene el chat restringido para los addons (combate, encuentros,
--- partidas PvP...), espera a que se levante sin intentarlo, para no provocar el
--- error del juego. Si no se levanta en 3 minutos, no saluda.
--- Si aun así el juego lo bloquea, pregunta con un botón (un clic envía) y el
--- resto de la sesión ya no lo intenta solo: pregunta directamente, para no
--- repetir el error. En campos de batalla y arenas no pregunta.
--- Cada bloqueo deja una línea con el estado del juego en GuildHelloDB.blocks
--- (las 10 últimas), para saber qué lo provoca.
+-- espera unos segundos al azar y te pregunta con un botón si darle la
+-- bienvenida: un clic la envía al chat de hermandad. Nunca escribe solo, porque
+-- el juego no deja que los addons escriban solos en el chat (da un error).
+-- Si en esa espera alguien ya lo ha nombrado en el chat, no pregunta: así diez
+-- miembros con el addon no mandan diez mensajes.
+-- Mientras el juego restringe el chat a los addons (combate, encuentros,
+-- partidas PvP...), espera para preguntar, porque ahí ni el clic funcionaría;
+-- si no se levanta en 3 minutos, no pregunta. En campos de batalla y arenas
+-- no pregunta nunca.
 local ADDON, ns = ...
 local L = ns.L
 
-local MIN_WAIT, MAX_WAIT = 3, 8 -- segundos antes de saludar
+local MIN_WAIT, MAX_WAIT = 3, 8 -- segundos antes de preguntar
 local MAX_PENDING = 5            -- invitaciones en masa: no más de 5 a la vez
-local RETRY, MAX_TRIES = 5, 36   -- chat restringido: reintenta cada 5 s durante 3 min
+local RETRY, MAX_TRIES = 5, 36   -- chat restringido: mira cada 5 s durante 3 min
 
 local pending = {} -- nombre en minúsculas -> { name = "Nombre" }
+local queue = {}   -- nombres listos para preguntar, en orden de llegada
 local asking       -- nombre del aviso con botón que está abierto
-local Welcome
 
 local function Short(name)
     if not name then return nil end
@@ -42,14 +40,12 @@ local function Me()
 end
 
 ------------------------------------------------------------------------
--- Envío
+-- Envío (solo desde el clic del jugador)
 ------------------------------------------------------------------------
 
 local function Send(name)
     local text = ns.PickMessage(name)
     if not text then return end
-    -- Si el juego lo bloquea, avisa con ADDON_ACTION_BLOCKED (justo después).
-    ns.lastAttempt = { name = name, at = GetServerTime() }
     local send = C_ChatInfo and C_ChatInfo.SendChatMessage or SendChatMessage
     send(text, "GUILD")
 end
@@ -69,9 +65,7 @@ end
 
 local RESTRICTIONS = { "Chat", "Combat", "Encounter", "ChallengeMode", "PvPMatch" }
 
--- true si el juego no deja ahora que los addons escriban en el chat. La
--- restricción del chat no cubre todos los casos (el combate, por ejemplo),
--- así que mira también el combate, los encuentros y las restricciones de addons.
+-- true si el juego no deja ahora escribir en el chat ni con un clic.
 local function Locked()
     if InCombatLockdown and InCombatLockdown() then return true end
     local chat = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
@@ -86,77 +80,73 @@ local function Locked()
     return false
 end
 
-local function Ask(name)
-    asking = name
-    StaticPopupDialogs.GUILDHELLO_ASK = StaticPopupDialogs.GUILDHELLO_ASK or {
-        text = "%s",
-        button1 = L.SEND,
-        button2 = CANCEL,
-        OnAccept = function()
-            local name = asking
-            asking = nil
-            if not name then return end
-            if not Locked() then return Send(name) end
-            -- Restringido justo ahora: espera a que se levante y vuelve a preguntar.
-            ns.manual = true
-            pending[strlower(name)] = { name = name }
-            Welcome(name)
-        end,
-        OnCancel = function() asking = nil end,
-        timeout = 60,
-        whileDead = true,
-        hideOnEscape = true,
-        preferredIndex = 3,
-    }
-    StaticPopup_Show("GUILDHELLO_ASK", string.format(L.ASK, name))
+------------------------------------------------------------------------
+-- Pregunta
+------------------------------------------------------------------------
+
+local Wait
+
+-- Abre el aviso del siguiente de la cola que siga sin saludar.
+local function ShowNext()
+    if asking then return end
+    while queue[1] do
+        local name = table.remove(queue, 1)
+        if pending[strlower(name)] then
+            -- Entre tanto entraste en PvP o en combate: Wait lo descarta o espera.
+            if InPvP() or Locked() then
+                Wait(name)
+            else
+                asking = name
+                StaticPopup_Show("GUILDHELLO_ASK", string.format(L.ASK, name))
+                return
+            end
+        end
+    end
 end
 
-function Welcome(name, tries)
+local function Answered()
+    asking = nil
+    C_Timer.After(0.5, ShowNext) -- tras cerrarse este aviso
+end
+
+StaticPopupDialogs.GUILDHELLO_ASK = {
+    text = "%s",
+    button1 = L.SEND,
+    button2 = CANCEL,
+    OnAccept = function()
+        local name = asking
+        Answered()
+        if not name then return end
+        if Locked() then return Wait(name) end -- ni el clic pasaría: espera y vuelve a preguntar
+        pending[strlower(name)] = nil
+        Send(name)
+    end,
+    OnCancel = function()
+        if asking then pending[strlower(asking)] = nil end
+        Answered()
+    end,
+    timeout = 60,
+    whileDead = true,
+    hideOnEscape = true,
+    preferredIndex = 3,
+}
+
+-- Espera a que el chat no esté restringido y lo pone en la cola de preguntas.
+function Wait(name, tries)
     local key = strlower(name)
     if not pending[key] then return end -- alguien ya lo saludó
+    if InPvP() then pending[key] = nil return end
     if Locked() then
         tries = (tries or 0) + 1
         if tries < MAX_TRIES then
-            C_Timer.After(RETRY, function() Welcome(name, tries) end)
-            return
+            C_Timer.After(RETRY, function() Wait(name, tries) end)
+        else
+            pending[key] = nil -- 3 minutos restringido: no pregunta
         end
-        pending[key] = nil -- 3 minutos restringido: no saluda (ni pregunta)
         return
     end
-    pending[key] = nil
-    if ns.manual then -- ya bloqueó en esta sesión: pregunta en vez de intentarlo
-        if not InPvP() then Ask(name) end
-        return
-    end
-    Send(name)
-end
-
--- Una línea con el estado del juego en el momento del bloqueo.
-local function Show(v)
-    if issecretvalue and issecretvalue(v) then return "secret" end
-    return tostring(v)
-end
-
-local function LogBlock()
-    local _, kind = IsInInstance()
-    local chat = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
-    local parts = {
-        date and date("%Y-%m-%d %H:%M:%S") or tostring(GetServerTime()),
-        "zone=" .. Show(GetRealZoneText and GetRealZoneText()),
-        "inst=" .. Show(kind),
-        "combat=" .. Show(InCombatLockdown()),
-        "lock=" .. Show(chat and chat()),
-        "afk=" .. Show(UnitIsAFK and UnitIsAFK("player")),
-        "group=" .. Show(IsInGroup and IsInGroup()),
-    }
-    local R, E = C_RestrictedActions, Enum and Enum.AddOnRestrictionType
-    if R and R.IsAddOnRestrictionActive and E then
-        for k, v in pairs(E) do parts[#parts + 1] = k .. "=" .. Show(R.IsAddOnRestrictionActive(v)) end
-    end
-    local blocks = ns.db.blocks or {}
-    ns.db.blocks = blocks
-    table.insert(blocks, 1, table.concat(parts, " "))
-    while #blocks > 10 do table.remove(blocks) end
+    queue[#queue + 1] = name
+    ShowNext()
 end
 
 ------------------------------------------------------------------------
@@ -173,16 +163,23 @@ local function OnJoin(msg)
     for _ in pairs(pending) do count = count + 1 end
     if count >= MAX_PENDING then return end
     pending[key] = { name = name }
-    C_Timer.After(math.random(MIN_WAIT, MAX_WAIT), function() Welcome(name) end)
+    C_Timer.After(math.random(MIN_WAIT, MAX_WAIT), function() Wait(name) end)
 end
 
--- Un mensaje de la hermandad que nombra al nuevo cuenta como saludo.
+-- Un mensaje de la hermandad que nombra al nuevo cuenta como saludo; si su
+-- aviso estaba abierto, se cierra.
 local function OnGuildChat(text, sender)
     if not next(pending) then return end
     local from = strlower(Short(sender) or "")
     local lower = strlower(text)
     for key in pairs(pending) do
-        if from ~= key and lower:find(key, 1, true) then pending[key] = nil end
+        if from ~= key and lower:find(key, 1, true) then
+            pending[key] = nil
+            if asking and strlower(asking) == key then
+                StaticPopup_Hide("GUILDHELLO_ASK")
+                Answered()
+            end
+        end
     end
 end
 
@@ -196,22 +193,7 @@ function ns.OnWelcomeEvent(event, ...)
         local text, sender = ...
         if type(text) ~= "string" or ns.Secret(text) or ns.Secret(sender) then return end
         OnGuildChat(text, sender)
-    elseif event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN" then
-        -- El juego no ha dejado enviarlo solo: un clic lo envía, y hasta que
-        -- vuelvas a entrar ya no lo intenta solo (pregunta directamente).
-        local addon = ...
-        local last = ns.lastAttempt
-        if addon ~= ADDON or not last or GetServerTime() - last.at > 2 then return end
-        ns.lastAttempt = nil
-        ns.manual = true
-        pcall(LogBlock)
-        if InPvP() then return end
-        if not ns.warned then -- el aviso, como mucho una vez por sesión
-            ns.warned = true
-            ns.Print(L.BLOCKED)
-        end
-        Ask(last.name)
     end
 end
 
-ns.WELCOME_EVENTS = { "CHAT_MSG_SYSTEM", "CHAT_MSG_GUILD", "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN" }
+ns.WELCOME_EVENTS = { "CHAT_MSG_SYSTEM", "CHAT_MSG_GUILD" }

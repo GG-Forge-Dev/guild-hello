@@ -9,7 +9,7 @@ Sustituye el texto entre corchetes. Va en inglés (es el idioma que más se lee 
 ## Datos de la ficha (CurseForge y Wago)
 
 - **Título:** GuildHello - Guild Welcome Message
-- **Resumen:** Automatically welcomes new guild members in guild chat with your own message. No welcome spam: it stays quiet if someone already greeted them. Lightweight.
+- **Resumen:** One-click welcome for new guild members in guild chat, with your own message. No welcome spam: it stays quiet if someone already greeted them. Lightweight.
 - **Categoría:** Chat & Communication.
 - **Licencia:** MIT.
 - **Logo:** `docs/logo.png` (400×400).
@@ -20,17 +20,17 @@ Sustituye el texto entre corchetes. Va en inglés (es el idioma que más se lee 
 
 A free addon for **World of Warcraft Forever**, made by [GG Forge](https://gg-forge.com/en/?ref=guildhello).
 
-Automatically welcome new guild members in guild chat with your own message.
+Welcome new guild members in guild chat with one click and your own message.
 
-*Español: mensaje de bienvenida automático para los nuevos de la hermandad.*
+*Español: bienvenida con un clic para los nuevos de la hermandad.*
 
 ## How it works
 
-1. Someone joins your guild: GuildHello waits a few seconds and welcomes them by name in guild chat.
-2. If anyone already greeted them by name in the meantime, it stays quiet, so ten members with the addon don't send ten welcomes.
+1. Someone joins your guild: GuildHello waits a few seconds and asks you; one click welcomes them by name in guild chat.
+2. If anyone already greeted them by name in the meantime, it doesn't ask, so ten members with the addon don't send ten welcomes.
 3. Write your message with `{name}` and `{guild}`. It starts with a simple one in English, Spanish or Portuguese, following your client.
 
-It sends the welcome by itself. While the game restricts addon chat (in combat, boss encounters, keystones or PvP matches), it waits instead of triggering a game error; if it is still restricted after 3 minutes, it skips that welcome. If the game blocks a welcome anyway, it asks you and one click sends it, and for the rest of that session it asks instead of trying by itself, so the error does not repeat. In battlegrounds and arenas it never asks.
+It never writes by itself: the game blocks addons that write in chat on their own, so the welcome always goes out with your click. While the game restricts addon chat (in combat, boss encounters, keystones or PvP matches), it waits to ask, because not even a click would get through; if it is still restricted after 3 minutes, it skips that welcome. In battlegrounds and arenas it never asks. If several people join at once, it asks one after another.
 
 ## Commands
 

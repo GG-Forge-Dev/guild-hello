@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+- GuildHello no longer tries to send by itself: the game blocks addons that write in chat on their own (the ADDON_ACTION_BLOCKED error), even in a city out of combat. Now it always asks, and one click sends the welcome. No more errors.
+- If several people join at once, it asks one after another.
+- If someone greets the new member while the question is open, it closes.
+- It still waits while the chat is restricted (combat, encounters, keystones, PvP matches) and never asks in battlegrounds or arenas.
+
 ## 0.1.4
 - If the game still blocks a welcome, the error shows at most once per session: for the rest of the session GuildHello asks (one click sends it) instead of trying by itself. Next session it tries by itself again.
 - Each block saves one line with the game state (zone, combat, restrictions) in the saved variables, the last 10, to find what causes it.

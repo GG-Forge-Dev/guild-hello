@@ -1,194 +1,23 @@
--- Bienvenidas: detección, espera, no repetir si otro saludó, mensajes y ajustes.
+-- Bienvenidas: detección, espera, aviso con botón, no repetir si otro saludó,
+-- mensajes y ajustes. El addon nunca escribe solo: el envío sale del clic.
 local T = {}
 
 local function Reset(ns, WOW)
-    WOW.sent, WOW.popup, WOW.blockChat, WOW.inGuild, WOW.instance, WOW.lockdown = {}, nil, false, true, nil, nil
-    WOW.combat = nil
+    WOW.inGuild, WOW.instance, WOW.lockdown, WOW.combat = true, nil, nil, nil
     wipe(WOW.restricted)
-    WOW.advance(60) -- vacía esperas de otros tests
-    WOW.sent = {}
-    ns.db.enabled, ns.db.last, ns.warned, ns.manual, ns.db.blocks = true, nil, nil, nil, nil
+    issecretvalue = nil
+    -- vacía avisos y esperas de otros tests
+    for _ = 1, 50 do
+        if WOW.popup then WOW.answer(false) end
+        WOW.advance(5)
+    end
+    WOW.sent, WOW.popup = {}, nil
+    ns.db.enabled, ns.db.last = true, nil
     wipe(ns.db.custom)
 end
 
 local function Join(WOW, name)
     WOW.fire("CHAT_MSG_SYSTEM", string.format(ERR_GUILD_JOIN_S, name))
-end
-
-T["saluda al nuevo en el chat de hermandad tras unos segundos"] = function(ns, WOW)
-    Reset(ns, WOW)
-    Join(WOW, "Nuevito")
-    WOW.advance(2)
-    assert(#WOW.sent == 0, "espera antes de saludar")
-    WOW.advance(7)
-    assert(#WOW.sent == 1, "un saludo, no " .. #WOW.sent)
-    assert(WOW.sent[1].chat == "GUILD", "en el chat de hermandad")
-    assert(WOW.sent[1].text:find("Nuevito", 1, true), WOW.sent[1].text)
-    assert(not WOW.sent[1].text:find("{", 1, true), "sin huecos sin rellenar: " .. WOW.sent[1].text)
-end
-
-T["no saluda si otro ya nombró al nuevo"] = function(ns, WOW)
-    Reset(ns, WOW)
-    Join(WOW, "Nuevito-Realm")
-    WOW.fire("CHAT_MSG_GUILD", "bienvenido nuevito!!", "Otro-Realm")
-    WOW.advance(10)
-    assert(#WOW.sent == 0, "otro ya lo saludó")
-end
-
-T["lo que dice el propio nuevo no cuenta como saludo"] = function(ns, WOW)
-    Reset(ns, WOW)
-    Join(WOW, "Nuevito")
-    WOW.fire("CHAT_MSG_GUILD", "hola soy Nuevito", "Nuevito-Realm")
-    WOW.advance(10)
-    assert(#WOW.sent == 1, "debería saludar")
-end
-
-T["no se saluda a sí mismo ni con las bienvenidas apagadas"] = function(ns, WOW)
-    Reset(ns, WOW)
-    Join(WOW, WOW.me)
-    WOW.advance(10)
-    assert(#WOW.sent == 0, "a uno mismo no")
-    WOW.slash("/guildhello", "off")
-    Join(WOW, "Otro")
-    WOW.advance(10)
-    assert(#WOW.sent == 0, "apagado no saluda")
-    WOW.slash("/guildhello", "on")
-end
-
-T["otros mensajes del sistema no hacen nada"] = function(ns, WOW)
-    Reset(ns, WOW)
-    WOW.fire("CHAT_MSG_SYSTEM", "Nuevito has come online.")
-    WOW.advance(10)
-    assert(#WOW.sent == 0)
-end
-
-T["invitación en masa: como mucho 5 saludos"] = function(ns, WOW)
-    Reset(ns, WOW)
-    for i = 1, 8 do Join(WOW, "Nuevo" .. i) end
-    WOW.advance(10)
-    assert(#WOW.sent == 5, #WOW.sent)
-end
-
-T["si el juego bloquea el chat, pregunta y un clic lo envía"] = function(ns, WOW)
-    Reset(ns, WOW)
-    WOW.blockChat = true
-    Join(WOW, "Nuevito")
-    WOW.advance(10)
-    assert(#WOW.sent == 0, "bloqueado")
-    assert(WOW.popup and WOW.popup.text:find("Nuevito", 1, true), "pregunta con un botón")
-    WOW.answer(true)
-    assert(#WOW.sent == 1 and WOW.sent[1].text:find("Nuevito", 1, true), "el clic envía")
-    Join(WOW, "Otro")
-    WOW.advance(10)
-    assert(WOW.popup and WOW.popup.text:find("Otro", 1, true))
-    WOW.answer(false)
-    assert(#WOW.sent == 1, "cancelar no envía")
-end
-
-T["tras un bloqueo, el resto de la sesión pregunta sin intentarlo"] = function(ns, WOW)
-    Reset(ns, WOW)
-    WOW.blockChat = true
-    Join(WOW, "Nuevito")
-    WOW.advance(10)
-    WOW.answer(false)
-    local blocked, before = 0, WOW.fire
-    WOW.fire = function(event, ...)
-        if event == "ADDON_ACTION_BLOCKED" then blocked = blocked + 1 end
-        return before(event, ...)
-    end
-    Join(WOW, "Otro")
-    WOW.advance(10)
-    WOW.fire = before
-    assert(blocked == 0, "no repite el error")
-    assert(WOW.popup and WOW.popup.text:find("Otro", 1, true), "pregunta directamente")
-    WOW.answer(true)
-    assert(#WOW.sent == 1 and WOW.sent[1].text:find("Otro", 1, true), "el clic envía")
-    -- Nueva sesión: vuelve a intentarlo solo.
-    ns.manual = nil
-    WOW.blockChat = false
-    Join(WOW, "Tercero")
-    WOW.advance(10)
-    assert(WOW.popup == nil and #WOW.sent == 2, "enviado solo en la nueva sesión")
-end
-
-T["cada bloqueo guarda el estado del juego (las 10 últimas)"] = function(ns, WOW)
-    Reset(ns, WOW)
-    WOW.blockChat, WOW.instance = true, "pvp"
-    WOW.restricted.PvPMatch = nil
-    for i = 1, 12 do
-        ns.manual = nil
-        Join(WOW, "Nuevo" .. i)
-        WOW.advance(10)
-    end
-    local blocks = ns.db.blocks
-    assert(blocks and #blocks == 10, "10 líneas, no " .. tostring(blocks and #blocks))
-    assert(blocks[1]:find("inst=pvp", 1, true) and blocks[1]:find("combat=false", 1, true)
-        and blocks[1]:find("PvPMatch=false", 1, true), blocks[1])
-end
-
-T["el aviso del bloqueo sale como mucho una vez por sesión"] = function(ns, WOW)
-    Reset(ns, WOW)
-    WOW.blockChat = true
-    local before = #WOW.printed
-    Join(WOW, "Uno")
-    WOW.advance(10)
-    WOW.answer(false)
-    Join(WOW, "Dos")
-    WOW.advance(10)
-    WOW.answer(false)
-    local warnings = 0
-    for i = before + 1, #WOW.printed do
-        if tostring(WOW.printed[i]):find(ns.L.BLOCKED, 1, true) then warnings = warnings + 1 end
-    end
-    assert(warnings == 1, "avisos: " .. warnings)
-end
-
-T["en campos de batalla y arenas no pide clic"] = function(ns, WOW)
-    for _, kind in ipairs({ "pvp", "arena" }) do
-        Reset(ns, WOW)
-        WOW.blockChat, WOW.instance = true, kind
-        Join(WOW, "Nuevito")
-        WOW.advance(10)
-        assert(WOW.popup == nil, "sin aviso en " .. kind)
-        assert(#WOW.sent == 0)
-    end
-    Reset(ns, WOW)
-    WOW.blockChat, WOW.instance = true, "party"
-    Join(WOW, "Nuevito")
-    WOW.advance(10)
-    assert(WOW.popup, "en mazmorra sí pregunta")
-    WOW.answer(false)
-end
-
-T["con el chat restringido espera sin provocar el error y envía al levantarse"] = function(ns, WOW)
-    Reset(ns, WOW)
-    WOW.lockdown = true
-    local blocked = 0
-    local before = WOW.fire
-    WOW.fire = function(event, ...)
-        if event == "ADDON_ACTION_BLOCKED" then blocked = blocked + 1 end
-        return before(event, ...)
-    end
-    Join(WOW, "Nuevito")
-    WOW.advance(10)
-    WOW.advance(20)
-    assert(#WOW.sent == 0 and WOW.popup == nil, "espera")
-    WOW.lockdown = false
-    WOW.advance(5)
-    WOW.fire = before
-    assert(blocked == 0, "no llama a la función bloqueada")
-    assert(#WOW.sent == 1 and WOW.sent[1].text:find("Nuevito", 1, true), "enviado al levantarse")
-end
-
-T["con el chat restringido, si otro saluda en la espera no envía"] = function(ns, WOW)
-    Reset(ns, WOW)
-    WOW.lockdown = true
-    Join(WOW, "Nuevito")
-    WOW.advance(15)
-    WOW.fire("CHAT_MSG_GUILD", "bienvenido Nuevito", "Otro")
-    WOW.lockdown = false
-    WOW.advance(10)
-    assert(#WOW.sent == 0)
 end
 
 -- Cuenta los ADDON_ACTION_BLOCKED (el error que ve el jugador) mientras corre fn.
@@ -203,46 +32,151 @@ local function CountBlocked(WOW, fn)
     return blocked
 end
 
-T["si el chat sigue restringido 3 minutos: no saluda ni pregunta"] = function(ns, WOW)
+T["pregunta tras unos segundos y un clic envía al chat de hermandad"] = function(ns, WOW)
     Reset(ns, WOW)
-    WOW.lockdown = true
     local blocked = CountBlocked(WOW, function()
         Join(WOW, "Nuevito")
-        for _ = 1, 40 do WOW.advance(5) end
-        WOW.lockdown = false
-        WOW.advance(10)
+        WOW.advance(2)
+        assert(WOW.popup == nil, "espera antes de preguntar")
+        WOW.advance(7)
     end)
-    assert(blocked == 0, "sin error")
-    assert(WOW.popup == nil and #WOW.sent == 0, "se rinde en silencio")
+    assert(blocked == 0, "nunca intenta escribir solo")
+    assert(#WOW.sent == 0, "no envía sin clic")
+    assert(WOW.popup and WOW.popup.text:find("Nuevito", 1, true), "pregunta con un botón")
+    WOW.answer(true)
+    assert(#WOW.sent == 1, "un saludo, no " .. #WOW.sent)
+    assert(WOW.sent[1].chat == "GUILD", "en el chat de hermandad")
+    assert(WOW.sent[1].text:find("Nuevito", 1, true), WOW.sent[1].text)
+    assert(not WOW.sent[1].text:find("{", 1, true), "sin huecos sin rellenar: " .. WOW.sent[1].text)
 end
 
-T["en combate espera sin provocar el error y envía al salir"] = function(ns, WOW)
+T["cancelar no envía"] = function(ns, WOW)
     Reset(ns, WOW)
+    Join(WOW, "Nuevito")
+    WOW.advance(10)
+    WOW.answer(false)
+    WOW.advance(10)
+    assert(#WOW.sent == 0 and WOW.popup == nil)
+end
+
+T["no pregunta si otro ya nombró al nuevo"] = function(ns, WOW)
+    Reset(ns, WOW)
+    Join(WOW, "Nuevito-Realm")
+    WOW.fire("CHAT_MSG_GUILD", "bienvenido nuevito!!", "Otro-Realm")
+    WOW.advance(10)
+    assert(WOW.popup == nil and #WOW.sent == 0, "otro ya lo saludó")
+end
+
+T["si otro saluda con el aviso abierto, el aviso se cierra"] = function(ns, WOW)
+    Reset(ns, WOW)
+    Join(WOW, "Nuevito")
+    WOW.advance(10)
+    assert(WOW.popup, "pregunta")
+    WOW.fire("CHAT_MSG_GUILD", "bienvenido Nuevito", "Otro")
+    assert(WOW.popup == nil, "aviso cerrado")
+    WOW.advance(10)
+    assert(WOW.popup == nil and #WOW.sent == 0)
+end
+
+T["lo que dice el propio nuevo no cuenta como saludo"] = function(ns, WOW)
+    Reset(ns, WOW)
+    Join(WOW, "Nuevito")
+    WOW.fire("CHAT_MSG_GUILD", "hola soy Nuevito", "Nuevito-Realm")
+    WOW.advance(10)
+    assert(WOW.popup, "debería preguntar")
+end
+
+T["no se saluda a sí mismo ni con las bienvenidas apagadas"] = function(ns, WOW)
+    Reset(ns, WOW)
+    Join(WOW, WOW.me)
+    WOW.advance(10)
+    assert(WOW.popup == nil, "a uno mismo no")
+    WOW.slash("/guildhello", "off")
+    Join(WOW, "Otro")
+    WOW.advance(10)
+    assert(WOW.popup == nil, "apagado no pregunta")
+    WOW.slash("/guildhello", "on")
+end
+
+T["otros mensajes del sistema no hacen nada"] = function(ns, WOW)
+    Reset(ns, WOW)
+    WOW.fire("CHAT_MSG_SYSTEM", "Nuevito has come online.")
+    WOW.advance(10)
+    assert(WOW.popup == nil)
+end
+
+T["varios a la vez: un aviso detrás de otro, como mucho 5"] = function(ns, WOW)
+    Reset(ns, WOW)
+    for i = 1, 8 do Join(WOW, "Nuevo" .. i) end
+    WOW.advance(10)
+    local asked = 0
+    for _ = 1, 10 do
+        if not WOW.popup then break end
+        asked = asked + 1
+        WOW.answer(true)
+        WOW.advance(1)
+    end
+    assert(asked == 5, "avisos: " .. asked)
+    assert(#WOW.sent == 5, "enviados: " .. #WOW.sent)
+end
+
+T["en la cola: si entras en combate espera y en un BG no pregunta"] = function(ns, WOW)
+    Reset(ns, WOW)
+    Join(WOW, "Uno")
+    Join(WOW, "Dos")
+    WOW.advance(10)
+    assert(WOW.popup, "pregunta por el primero")
     WOW.combat = true
-    local blocked = CountBlocked(WOW, function()
+    WOW.answer(false)
+    WOW.advance(10)
+    assert(WOW.popup == nil, "en combate no abre el siguiente")
+    WOW.combat = false
+    WOW.advance(5)
+    assert(WOW.popup, "al salir de combate pregunta por el segundo")
+    Reset(ns, WOW)
+    Join(WOW, "Uno")
+    Join(WOW, "Dos")
+    WOW.advance(10)
+    WOW.instance = "pvp"
+    WOW.answer(false)
+    for _ = 1, 10 do WOW.advance(5) end
+    WOW.instance = nil
+    WOW.advance(10)
+    assert(WOW.popup == nil, "el de la cola se descarta en BG")
+end
+
+T["en campos de batalla y arenas no pregunta"] = function(ns, WOW)
+    for _, kind in ipairs({ "pvp", "arena" }) do
+        Reset(ns, WOW)
+        WOW.instance = kind
+        Join(WOW, "Nuevito")
+        WOW.advance(10)
+        assert(WOW.popup == nil and #WOW.sent == 0, "sin aviso en " .. kind)
+    end
+    Reset(ns, WOW)
+    WOW.instance = "party"
+    Join(WOW, "Nuevito")
+    WOW.advance(10)
+    assert(WOW.popup, "en mazmorra sí pregunta")
+end
+
+T["con el chat restringido o en combate espera para preguntar"] = function(ns, WOW)
+    local cases = {
+        { "lockdown", function(on) WOW.lockdown = on end },
+        { "combate", function(on) WOW.combat = on end },
+    }
+    for _, kind in ipairs({ "PvPMatch", "Encounter", "ChallengeMode", "Chat" }) do
+        cases[#cases + 1] = { kind, function(on) WOW.restricted[kind] = on or nil end }
+    end
+    for _, case in ipairs(cases) do
+        Reset(ns, WOW)
+        case[2](true)
         Join(WOW, "Nuevito")
         WOW.advance(30)
-        assert(#WOW.sent == 0 and WOW.popup == nil, "espera")
-        WOW.combat = false
+        assert(WOW.popup == nil, "espera con " .. case[1])
+        case[2](false)
         WOW.advance(5)
-    end)
-    assert(blocked == 0, "no llama a la función bloqueada")
-    assert(#WOW.sent == 1 and WOW.sent[1].text:find("Nuevito", 1, true), "enviado al salir de combate")
-end
-
-T["con una restricción de addons activa (partida PvP, encuentro...) espera"] = function(ns, WOW)
-    for _, kind in ipairs({ "PvPMatch", "Encounter", "ChallengeMode", "Chat" }) do
-        Reset(ns, WOW)
-        WOW.restricted[kind] = true
-        local blocked = CountBlocked(WOW, function()
-            Join(WOW, "Nuevito")
-            WOW.advance(30)
-            assert(#WOW.sent == 0, "espera con " .. kind)
-            WOW.restricted[kind] = nil
-            WOW.advance(5)
-        end)
-        assert(blocked == 0, "sin error con " .. kind)
-        assert(#WOW.sent == 1, "enviado al levantarse " .. kind)
+        assert(WOW.popup and WOW.popup.text:find("Nuevito", 1, true), "pregunta al levantarse " .. case[1])
     end
 end
 
@@ -254,20 +188,40 @@ T["un valor secreto cuenta como restringido"] = function(ns, WOW)
     C_ChatInfo.InChatMessagingLockdown = function() return secret end
     Join(WOW, "Nuevito")
     WOW.advance(30)
-    assert(#WOW.sent == 0, "espera")
+    assert(WOW.popup == nil, "espera")
     C_ChatInfo.InChatMessagingLockdown = real
     issecretvalue = nil
     WOW.advance(5)
-    assert(#WOW.sent == 1, "enviado al poder leerlo")
+    assert(WOW.popup, "pregunta al poder leerlo")
 end
 
-T["clic con el chat restringido: no provoca el error, espera y vuelve a preguntar"] = function(ns, WOW)
+T["con el chat restringido, si otro saluda en la espera no pregunta"] = function(ns, WOW)
     Reset(ns, WOW)
-    WOW.blockChat = true
+    WOW.lockdown = true
+    Join(WOW, "Nuevito")
+    WOW.advance(15)
+    WOW.fire("CHAT_MSG_GUILD", "bienvenido Nuevito", "Otro")
+    WOW.lockdown = false
+    WOW.advance(10)
+    assert(WOW.popup == nil and #WOW.sent == 0)
+end
+
+T["si sigue restringido 3 minutos, no pregunta"] = function(ns, WOW)
+    Reset(ns, WOW)
+    WOW.lockdown = true
+    Join(WOW, "Nuevito")
+    for _ = 1, 40 do WOW.advance(5) end
+    WOW.lockdown = false
+    WOW.advance(10)
+    assert(WOW.popup == nil and #WOW.sent == 0, "se rinde en silencio")
+end
+
+T["clic justo al entrar en combate: sin error, espera y vuelve a preguntar"] = function(ns, WOW)
+    Reset(ns, WOW)
     Join(WOW, "Nuevito")
     WOW.advance(10)
     assert(WOW.popup, "pregunta")
-    WOW.blockChat, WOW.combat = false, true
+    WOW.combat = true
     local blocked = CountBlocked(WOW, function()
         WOW.answer(true)
         WOW.advance(20)
@@ -291,6 +245,7 @@ T["de partida trae un mensaje sencillo en el idioma del cliente, ya escrito"] = 
     assert(frame.custom:GetText() == ns.L.DEFAULT_MESSAGE, "el cuadro enseña el mensaje de partida")
     Join(WOW, "Nuevito")
     WOW.advance(10)
+    WOW.answer(true)
     local expected = ns.Fill(ns.L.DEFAULT_MESSAGE, "Nuevito", WOW.guild)
     assert(WOW.sent[1].text == expected, WOW.sent[1].text)
     assert(not expected:find("{", 1, true), expected)
@@ -317,6 +272,7 @@ T["los mensajes propios mandan y rellenan los huecos en cualquier idioma"] = fun
     assert(#ns.db.custom == 2, "líneas vacías fuera: " .. #ns.db.custom)
     Join(WOW, "Nuevito")
     WOW.advance(10)
+    WOW.answer(true)
     local text = WOW.sent[1].text
     assert(text == "Hola Nuevito de Los Test" or text == "Olá Nuevito", text)
     frame.custom:SetText("")
